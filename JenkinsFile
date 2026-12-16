@@ -1,320 +1,318 @@
-pipeline { agent any
 
-options {
-    timestamps()
-    disableConcurrentBuilds()
-    timeout(time: 90, unit: 'MINUTES')
-}
+pipeline {
+    agent any
 
-environment {
-    ARM_CLIENT_ID = credentials('CLIENT_ID')
-    ARM_CLIENT_SECRET = credentials('CLIENT_SECRET')
-    ARM_SUBSCRIPTION_ID = credentials('SUBSCRIPTION_ID')
-    ARM_TENANT_ID = credentials('TENANT_ID')
-    GIT_REPO = 'https://github.com/NEMCO-DevOps/spring-petclinic.git'
-}
-
-stages {
-
-    // 1. GIT CLONE
-
-    stage('Git Clone') {
-        steps {
-            deleteDir()
-
-            git branch: 'main',
-                url: "${GIT_REPO}"
-
-            echo "Git repository cloned successfully."
-        }
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 90, unit: 'MINUTES')
     }
 
-    // 2. CHECK PROJECT FILES
+    environment {
+        ARM_CLIENT_ID = credentials('CLIENT_ID')
+        ARM_CLIENT_SECRET = credentials('CLIENT_SECRET')
+        ARM_SUBSCRIPTION_ID = credentials('SUBSCRIPTION_ID')
+        ARM_TENANT_ID = credentials('TENANT_ID')
 
-    stage('Check Project Files') {
-        steps {
-            sh '''
-                set -e
-
-                echo "Checking Jenkins workspace..."
-
-                pwd
-                ls -la
-
-                test -f main.tf
-                test -f variables.tf
-                test -f outputs.tf
-                test -f install-spring-petclinic.yml
-
-                echo "All project files are available."
-            '''
-        }
+        GIT_REPO = 'https://github.com/NEMCO-DevOps/spring-petclinic.git'
     }
 
-    // 3. AZURE LOGIN
+    stages {
 
-    stage('Azure Login') {
-        steps {
-            sh '''
-                set -e
+        // 1. GIT CLONE
+        stage('Git Clone') {
+            steps {
+                deleteDir()
 
-                az login --service-principal \
-                  -u "$ARM_CLIENT_ID" \
-                  -p "$ARM_CLIENT_SECRET" \
-                  --tenant "$ARM_TENANT_ID"
+                git branch: 'main',
+                    url: "${GIT_REPO}"
 
-                az account set \
-                  --subscription "$ARM_SUBSCRIPTION_ID"
-
-                az account show -o table
-            '''
-        }
-    }
-
-    // 4. TERRAFORM INIT
-
-    stage('Terraform Init') {
-        steps {
-            sh '''
-                set -e
-                terraform init
-            '''
-        }
-    }
-
-    // 5. TERRAFORM FORMAT
-
-    stage('Terraform Format') {
-        steps {
-            sh '''
-                set -e
-                terraform fmt -recursive
-                terraform fmt -check -recursive
-            '''
-        }
-    }
-
-    // 6. TERRAFORM VALIDATE
-
-    stage('Terraform Validate') {
-        steps {
-            sh '''
-                set -e
-                terraform validate
-            '''
-        }
-    }
-
-    // 7. TERRAFORM PLAN
-
-    stage('Terraform Plan') {
-        steps {
-            sh '''
-                set -e
-                terraform plan -out=tfplan
-            '''
-        }
-    }
-
-    // 8. TERRAFORM APPLY
-
-    stage('Terraform Apply') {
-        steps {
-            sh '''
-                set -e
-                terraform apply -auto-approve tfplan
-            '''
-        }
-    }
-
-    // 9. GET AZURE VM DETAILS
-
-    stage('Get Azure VM Details') {
-        steps {
-            script {
-                env.VM_PUBLIC_IP = sh(
-                    script: 'terraform output -raw public_ip',
-                    returnStdout: true
-                ).trim()
-
-                if (!env.VM_PUBLIC_IP) {
-                    error("Azure VM public IP is empty!")
-                }
-
-                env.APP_URL = "http://${env.VM_PUBLIC_IP}:8080"
-
-                echo "VM Public IP: ${env.VM_PUBLIC_IP}"
-                echo "Application URL: ${env.APP_URL}"
+                echo "Git repository cloned successfully."
             }
         }
-    }
 
-    // 10. WAIT FOR SSH CONNECTION
-
-    stage('Wait for SSH Connection') {
-        steps {
-            withCredentials([
-                sshUserPrivateKey(
-                    credentialsId: 'AZURE_VM_SSH_KEY',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'VM_USER'
-                )
-            ]) {
+        // 2. CHECK PROJECT FILES
+        stage('Check Project Files') {
+            steps {
                 sh '''
                     set -e
 
-                    chmod 600 "$SSH_KEY"
+                    echo "Checking Jenkins workspace..."
 
-                    for i in $(seq 1 40); do
+                    pwd
+                    ls -la
 
-                        if ssh -i "$SSH_KEY" \
-                            -o BatchMode=yes \
-                            -o StrictHostKeyChecking=accept-new \
-                            -o ConnectTimeout=5 \
-                            "$VM_USER@$VM_PUBLIC_IP" \
-                            "echo SSH connection successful"; then
+                    test -f main.tf
+                    test -f variables.tf
+                    test -f outputs.tf
+                    test -f install-spring-petclinic.yml
 
-                            echo "SSH connected successfully"
+                    echo "All project files are available."
+                '''
+            }
+        }
+
+        // 3. AZURE LOGIN
+        stage('Azure Login') {
+            steps {
+                sh '''
+                    set -e
+
+                    az login --service-principal \
+                      -u "$ARM_CLIENT_ID" \
+                      -p "$ARM_CLIENT_SECRET" \
+                      --tenant "$ARM_TENANT_ID"
+
+                    az account set \
+                      --subscription "$ARM_SUBSCRIPTION_ID"
+
+                    az account show -o table
+                '''
+            }
+        }
+
+        // 4. TERRAFORM INIT
+        stage('Terraform Init') {
+            steps {
+                sh '''
+                    set -e
+                    terraform init
+                '''
+            }
+        }
+
+        // 5. TERRAFORM FORMAT
+        stage('Terraform Format') {
+            steps {
+                sh '''
+                    set -e
+                    terraform fmt -recursive
+                    terraform fmt -check -recursive
+                '''
+            }
+        }
+
+        // 6. TERRAFORM VALIDATE
+        stage('Terraform Validate') {
+            steps {
+                sh '''
+                    set -e
+                    terraform validate
+                '''
+            }
+        }
+
+        // 7. TERRAFORM PLAN
+        stage('Terraform Plan') {
+            steps {
+                sh '''
+                    set -e
+                    terraform plan -out=tfplan
+                '''
+            }
+        }
+
+        // 8. TERRAFORM APPLY
+        stage('Terraform Apply') {
+            steps {
+                sh '''
+                    set -e
+                    terraform apply -auto-approve tfplan
+                '''
+            }
+        }
+
+        // 9. GET AZURE VM DETAILS
+        stage('Get Azure VM Details') {
+            steps {
+                script {
+                    env.VM_PUBLIC_IP = sh(
+                        script: 'terraform output -raw public_ip',
+                        returnStdout: true
+                    ).trim()
+
+                    if (!env.VM_PUBLIC_IP) {
+                        error("Azure VM public IP is empty!")
+                    }
+
+                    env.APP_URL = "http://${env.VM_PUBLIC_IP}:8080"
+
+                    echo "VM Public IP: ${env.VM_PUBLIC_IP}"
+                    echo "Application URL: ${env.APP_URL}"
+                }
+            }
+        }
+
+        // 10. WAIT FOR SSH CONNECTION
+        stage('Wait for SSH Connection') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'AZURE_VM_SSH_KEY',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'VM_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -e
+
+                        chmod 600 "$SSH_KEY"
+
+                        echo "Waiting for SSH connection..."
+
+                        for i in $(seq 1 40); do
+
+                            if nc -z -w 5 "$VM_PUBLIC_IP" 22; then
+
+                                echo "Port 22 is reachable."
+
+                                if ssh -i "$SSH_KEY" \
+                                    -o BatchMode=yes \
+                                    -o StrictHostKeyChecking=accept-new \
+                                    -o ConnectTimeout=10 \
+                                    "$VM_USER@$VM_PUBLIC_IP" \
+                                    "echo SSH connection successful"; then
+
+                                    echo "SSH connected successfully"
+                                    exit 0
+                                fi
+
+                            else
+                                echo "SSH not ready. Attempt $i/40"
+                            fi
+
+                            sleep 15
+                        done
+
+                        echo "SSH connection failed"
+                        exit 1
+                    '''
+                }
+            }
+        }
+
+        // 11. ANSIBLE PING TEST
+        stage('Ansible Ping Test') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'AZURE_VM_SSH_KEY',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'VM_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -e
+
+                        ansible all \
+                          -i "$VM_PUBLIC_IP," \
+                          -u "$VM_USER" \
+                          --private-key "$SSH_KEY" \
+                          -e 'ansible_ssh_common_args="-o StrictHostKeyChecking=accept-new"' \
+                          -m ping
+                    '''
+                }
+            }
+        }
+
+        // 12. ANSIBLE APPLICATION DEPLOYMENT
+        stage('Ansible Application Deployment') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'AZURE_VM_SSH_KEY',
+                        keyFileVariable: 'SSH_KEY',
+                        usernameVariable: 'VM_USER'
+                    )
+                ]) {
+                    sh '''
+                        set -e
+
+                        ansible-playbook \
+                          -i "$VM_PUBLIC_IP," \
+                          -u "$VM_USER" \
+                          --private-key "$SSH_KEY" \
+                          -e 'ansible_ssh_common_args="-o StrictHostKeyChecking=accept-new"' \
+                          install-spring-petclinic.yml
+                    '''
+                }
+            }
+        }
+
+        // 13. VERIFY SPRING PETCLINIC
+        stage('Verify Spring Petclinic') {
+            steps {
+                sh '''
+                    set -e
+
+                    echo "Checking Spring Petclinic..."
+
+                    for i in $(seq 1 30); do
+
+                        if curl -fsS "$APP_URL" > /dev/null; then
+                            echo "Spring Petclinic is running!"
+                            echo "Application URL: $APP_URL"
                             exit 0
                         fi
 
-                        echo "SSH not ready. Attempt $i/40"
-                        sleep 15
+                        echo "Application not ready. Attempt $i/30"
+                        sleep 10
                     done
 
-                    echo "SSH connection failed"
+                    echo "Application deployment failed"
                     exit 1
                 '''
             }
         }
-    }
 
-    // 11. ANSIBLE PING TEST
+        // 14. DEPLOYMENT SUMMARY
+        stage('Deployment Summary') {
+            steps {
+                echo """
+                ========================================
+                   AZURE DEPLOYMENT SUCCESS
+                ========================================
 
-    stage('Ansible Ping Test') {
-        steps {
-            withCredentials([
-                sshUserPrivateKey(
-                    credentialsId: 'AZURE_VM_SSH_KEY',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'VM_USER'
-                )
-            ]) {
-                sh '''
-                    set -e
+                VM Public IP:
+                ${env.VM_PUBLIC_IP}
 
-                    ansible all \
-                      -i "$VM_PUBLIC_IP," \
-                      -u "$VM_USER" \
-                      --private-key "$SSH_KEY" \
-                      -m ping
-                '''
+                Application URL:
+                ${env.APP_URL}
+
+                Infrastructure: Terraform
+                Configuration: Ansible
+                CI/CD: Jenkins
+                Application: Spring Petclinic
+                Java: 17
+                Build Tool: Maven
+
+                ========================================
+                """
             }
         }
     }
 
-    // 12. ANSIBLE APPLICATION DEPLOYMENT
+    post {
 
-    stage('Ansible Application Deployment') {
-        steps {
-            withCredentials([
-                sshUserPrivateKey(
-                    credentialsId: 'AZURE_VM_SSH_KEY',
-                    keyFileVariable: 'SSH_KEY',
-                    usernameVariable: 'VM_USER'
-                )
-            ]) {
-                sh '''
-                    set -e
-
-                    ansible-playbook \
-                      -i "$VM_PUBLIC_IP," \
-                      -u "$VM_USER" \
-                      --private-key "$SSH_KEY" \
-                      install-spring-petclinic.yml
-                '''
-            }
+        success {
+            echo """
+            SUCCESS:
+            Azure VM and Spring Petclinic deployed successfully.
+            """
         }
-    }
 
-    // 13. VERIFY SPRING PETCLINIC
+        failure {
+            echo """
+            FAILED:
+            Check Jenkins Console Output for errors.
+            """
+        }
 
-    stage('Verify Spring Petclinic') {
-        steps {
+        always {
             sh '''
-                set -e
-
-                echo "Checking Spring Petclinic..."
-
-                for i in $(seq 1 30); do
-
-                    if curl -fsS "$APP_URL" > /dev/null; then
-                        echo "Spring Petclinic is running!"
-                        echo "Application URL: $APP_URL"
-                        exit 0
-                    fi
-
-                    echo "Application not ready. Attempt $i/30"
-                    sleep 10
-                done
-
-                echo "Application deployment failed"
-                exit 1
+                rm -f tfplan
+                echo "Temporary Terraform plan removed."
             '''
         }
     }
-
-    // 14. DEPLOYMENT SUMMARY
-
-    stage('Deployment Summary') {
-        steps {
-            echo """
-            ========================================
-               AZURE DEPLOYMENT SUCCESS
-            ========================================
-
-            VM Public IP:
-            ${env.VM_PUBLIC_IP}
-
-            Application URL:
-            ${env.APP_URL}
-
-            Infrastructure: Terraform
-            Configuration: Ansible
-            CI/CD: Jenkins
-            Application: Spring Petclinic
-            Java: 17
-            Build Tool: Maven
-
-            ========================================
-            """
-        }
-    }
-}
-
-post {
-
-    success {
-        echo """
-        SUCCESS:
-        Azure VM and Spring Petclinic deployed successfully.
-        """
-    }
-
-    failure {
-        echo """
-        FAILED:
-        Check Jenkins Console Output for errors.
-        """
-    }
-
-    always {
-        sh '''
-            rm -f tfplan
-            echo "Temporary Terraform plan removed."
-        '''
-    }
-}
-
-
 }
