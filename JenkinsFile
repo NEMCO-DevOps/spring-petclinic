@@ -19,7 +19,6 @@ pipeline {
 
     stages {
 
-        // 1. GIT CLONE
         stage('Git Clone') {
             steps {
                 deleteDir()
@@ -31,16 +30,10 @@ pipeline {
             }
         }
 
-        // 2. CHECK PROJECT FILES
         stage('Check Project Files') {
             steps {
                 sh '''
                     set -e
-
-                    echo "Checking Jenkins workspace..."
-
-                    pwd
-                    ls -la
 
                     test -f main.tf
                     test -f variables.tf
@@ -52,7 +45,6 @@ pipeline {
             }
         }
 
-        // 3. AZURE LOGIN
         stage('Azure Login') {
             steps {
                 sh '''
@@ -71,7 +63,6 @@ pipeline {
             }
         }
 
-        // 4. TERRAFORM INIT
         stage('Terraform Init') {
             steps {
                 sh '''
@@ -81,7 +72,6 @@ pipeline {
             }
         }
 
-        // 5. TERRAFORM FORMAT
         stage('Terraform Format') {
             steps {
                 sh '''
@@ -92,7 +82,6 @@ pipeline {
             }
         }
 
-        // 6. TERRAFORM VALIDATE
         stage('Terraform Validate') {
             steps {
                 sh '''
@@ -102,17 +91,17 @@ pipeline {
             }
         }
 
-        // 7. TERRAFORM PLAN
         stage('Terraform Plan') {
             steps {
                 sh '''
                     set -e
-                    terraform plan -out=tfplan
+                    terraform plan \
+                      -var="subscription_id=$ARM_SUBSCRIPTION_ID" \
+                      -out=tfplan
                 '''
             }
         }
 
-        // 8. TERRAFORM APPLY
         stage('Terraform Apply') {
             steps {
                 sh '''
@@ -122,7 +111,6 @@ pipeline {
             }
         }
 
-        // 9. GET AZURE VM DETAILS
         stage('Get Azure VM Details') {
             steps {
                 script {
@@ -143,7 +131,6 @@ pipeline {
             }
         }
 
-        // 10. WAIT FOR SSH CONNECTION
         stage('Wait for SSH Connection') {
             steps {
                 withCredentials([
@@ -176,7 +163,6 @@ pipeline {
                                     echo "SSH connected successfully"
                                     exit 0
                                 fi
-
                             else
                                 echo "SSH not ready. Attempt $i/40"
                             fi
@@ -191,7 +177,6 @@ pipeline {
             }
         }
 
-        // 11. ANSIBLE PING TEST
         stage('Ansible Ping Test') {
             steps {
                 withCredentials([
@@ -215,7 +200,6 @@ pipeline {
             }
         }
 
-        // 12. ANSIBLE APPLICATION DEPLOYMENT
         stage('Ansible Application Deployment') {
             steps {
                 withCredentials([
@@ -239,7 +223,6 @@ pipeline {
             }
         }
 
-        // 13. VERIFY SPRING PETCLINIC
         stage('Verify Spring Petclinic') {
             steps {
                 sh '''
@@ -265,7 +248,6 @@ pipeline {
             }
         }
 
-        // 14. DEPLOYMENT SUMMARY
         stage('Deployment Summary') {
             steps {
                 echo """
@@ -293,19 +275,12 @@ pipeline {
     }
 
     post {
-
         success {
-            echo """
-            SUCCESS:
-            Azure VM and Spring Petclinic deployed successfully.
-            """
+            echo "Azure VM and Spring Petclinic deployed successfully."
         }
 
         failure {
-            echo """
-            FAILED:
-            Check Jenkins Console Output for errors.
-            """
+            echo "Deployment failed. Check Jenkins Console Output."
         }
 
         always {
