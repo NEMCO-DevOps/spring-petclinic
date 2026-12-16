@@ -11,6 +11,7 @@ terraform {
 # Azure Provider
 provider "azurerm" {
   features {}
+
   subscription_id = var.subscription_id
 }
 
@@ -61,8 +62,9 @@ resource "azurerm_public_ip" "vm_public_ip" {
   name                = "ansible-public-ip"
   location            = var.location
   resource_group_name = azurerm_resource_group.demo.name
-  allocation_method   = "Static"
-  sku                 = "Standard"
+
+  allocation_method = "Static"
+  sku               = "Standard"
 }
 
 # 7. Network Security Group
@@ -71,6 +73,7 @@ resource "azurerm_network_security_group" "vm_nsg" {
   location            = var.location
   resource_group_name = azurerm_resource_group.demo.name
 
+  # Allow SSH from anywhere
   security_rule {
     name                       = "Allow-SSH"
     priority                   = 100
@@ -79,7 +82,20 @@ resource "azurerm_network_security_group" "vm_nsg" {
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "22"
-    source_address_prefix      = var.ssh_allowed_ip
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+
+  # Allow Spring Petclinic from anywhere
+  security_rule {
+    name                       = "Allow-Spring-Petclinic"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "8080"
+    source_address_prefix      = "*"
     destination_address_prefix = "*"
   }
 }
@@ -104,13 +120,12 @@ resource "azurerm_network_interface_security_group_association" "nsg_association
   network_security_group_id = azurerm_network_security_group.vm_nsg.id
 }
 
-# 10. Linux Virtual Machine - Ansible Controller
+# 10. Linux Virtual Machine
 resource "azurerm_linux_virtual_machine" "demo_vm" {
   name                = var.vm_name
   resource_group_name = azurerm_resource_group.demo.name
   location            = var.location
 
-  # 16 GB RAM VM
   size = "Standard_D4as_v5"
 
   admin_username                  = "azureuser"
