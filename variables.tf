@@ -8,7 +8,7 @@ variable "resource_group_name" {
 variable "location" {
   description = "Azure region"
   type        = string
-  default     = "Japan East"
+  default     = "Norway East"
 }
 
 variable "ssh_key_name" {
