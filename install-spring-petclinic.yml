@@ -1,0 +1,113 @@
+
+---
+- name: Deploy Spring Petclinic
+  hosts: all
+  become: true
+
+  vars:
+    app_user: azureuser
+    app_dir: /home/azureuser/spring-petclinic
+    repo_url: https://github.com/spring-projects/spring-petclinic.git
+
+  tasks:
+
+    - name: Update Ubuntu packages
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install Java Maven and Git
+      ansible.builtin.apt:
+        name:
+          - openjdk-17-jdk
+          - maven
+          - git
+        state: present
+
+    - name: Verify Java
+      ansible.builtin.command:
+        cmd: java -version
+      changed_when: false
+
+    - name: Verify Maven
+      ansible.builtin.command:
+        cmd: mvn -version
+      changed_when: false
+
+    - name: Clone Spring Petclinic
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: main
+        update: true
+      become_user: "{{ app_user }}"
+
+    - name: Build Spring Petclinic
+      ansible.builtin.command:
+        cmd: mvn -B -ntp clean package -DskipTests -Dmaven.test.skip=true
+        chdir: "{{ app_dir }}"
+      environment:
+        MAVEN_OPTS: "-Xms128m -Xmx512m"
+      become_user: "{{ app_user }}"
+      register: maven_build
+      retries: 2
+      delay: 15
+      until: maven_build.rc == 0
+
+    - name: Find executable JAR
+      ansible.builtin.shell:
+        cmd: |
+          find target -maxdepth 1 -type f \
+            -name '*.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-javadoc.jar' \
+            ! -name '*-tests.jar' \
+            | sort | head -n 1
+        chdir: "{{ app_dir }}"
+      register: jar_file
+      changed_when: false
+      become_user: "{{ app_user }}"
+
+    - name: Validate JAR
+      ansible.builtin.assert:
+        that:
+          - jar_file.stdout | length > 0
+        fail_msg: "Spring Petclinic JAR not found"
+
+    - name: Create systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/spring-petclinic.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Spring Petclinic
+          After=network.target
+
+          [Service]
+          Type=simple
+          User={{ app_user }}
+          WorkingDirectory={{ app_dir }}
+          ExecStart=/usr/bin/java -jar {{ jar_file.stdout }}
+          Restart=always
+          RestartSec=10
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Start Spring Petclinic
+      ansible.builtin.systemd:
+        name: spring-petclinic
+        enabled: true
+        state: restarted
+
+    - name: Wait for application
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: 8080
+        state: started
+        delay: 10
+        timeout: 180
