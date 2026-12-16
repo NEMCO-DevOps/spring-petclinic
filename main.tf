@@ -8,20 +8,19 @@ terraform {
   }
 }
 
-# Azure Provider
 provider "azurerm" {
   features {}
 
   subscription_id = var.subscription_id
 }
 
-# 1. Resource Group
+# Resource Group
 resource "azurerm_resource_group" "demo" {
   name     = var.resource_group_name
   location = var.resource_group_location
 }
 
-# 2. Storage Account
+# Storage Account
 resource "azurerm_storage_account" "storage" {
   name                     = "tfpracticestorage2026"
   resource_group_name      = azurerm_resource_group.demo.name
@@ -35,13 +34,13 @@ resource "azurerm_storage_account" "storage" {
   }
 }
 
-# 3. Existing SSH Public Key
+# Existing SSH Public Key
 data "azurerm_ssh_public_key" "existing" {
   name                = var.ssh_key_name
   resource_group_name = var.ssh_key_resource_group
 }
 
-# 4. Virtual Network
+# Virtual Network
 resource "azurerm_virtual_network" "vm_vnet" {
   name                = "ansible-vnet"
   address_space       = ["10.0.0.0/16"]
@@ -49,7 +48,7 @@ resource "azurerm_virtual_network" "vm_vnet" {
   resource_group_name = azurerm_resource_group.demo.name
 }
 
-# 5. Subnet
+# Subnet
 resource "azurerm_subnet" "vm_subnet" {
   name                 = "ansible-subnet"
   resource_group_name  = azurerm_resource_group.demo.name
@@ -57,23 +56,22 @@ resource "azurerm_subnet" "vm_subnet" {
   address_prefixes     = ["10.0.1.0/24"]
 }
 
-# 6. Public IP
+# Public IP
 resource "azurerm_public_ip" "vm_public_ip" {
   name                = "ansible-public-ip"
   location            = var.location
   resource_group_name = azurerm_resource_group.demo.name
-
-  allocation_method = "Static"
-  sku               = "Standard"
+  allocation_method   = "Static"
+  sku                 = "Standard"
 }
 
-# 7. Network Security Group
+# Network Security Group
 resource "azurerm_network_security_group" "vm_nsg" {
   name                = "ansible-nsg"
   location            = var.location
   resource_group_name = azurerm_resource_group.demo.name
 
-  # Allow SSH from anywhere
+  # SSH access from anywhere
   security_rule {
     name                       = "Allow-SSH"
     priority                   = 100
@@ -86,7 +84,7 @@ resource "azurerm_network_security_group" "vm_nsg" {
     destination_address_prefix = "*"
   }
 
-  # Allow Spring Petclinic from anywhere
+  # Application access from anywhere
   security_rule {
     name                       = "Allow-Spring-Petclinic"
     priority                   = 110
@@ -100,7 +98,7 @@ resource "azurerm_network_security_group" "vm_nsg" {
   }
 }
 
-# 8. Network Interface
+# Network Interface
 resource "azurerm_network_interface" "vm_nic" {
   name                = "ansible-nic"
   location            = var.location
@@ -114,13 +112,13 @@ resource "azurerm_network_interface" "vm_nic" {
   }
 }
 
-# 9. Associate NSG with NIC
+# Associate NSG with NIC
 resource "azurerm_network_interface_security_group_association" "nsg_association" {
   network_interface_id      = azurerm_network_interface.vm_nic.id
   network_security_group_id = azurerm_network_security_group.vm_nsg.id
 }
 
-# 10. Linux Virtual Machine
+# Linux Virtual Machine
 resource "azurerm_linux_virtual_machine" "demo_vm" {
   name                = var.vm_name
   resource_group_name = azurerm_resource_group.demo.name
@@ -135,13 +133,11 @@ resource "azurerm_linux_virtual_machine" "demo_vm" {
     azurerm_network_interface.vm_nic.id
   ]
 
-  # Existing Azure SSH Public Key
   admin_ssh_key {
     username   = "azureuser"
     public_key = data.azurerm_ssh_public_key.existing.public_key
   }
 
-  # Ubuntu 22.04 LTS
   source_image_reference {
     publisher = "Canonical"
     offer     = "0001-com-ubuntu-server-jammy"
@@ -149,7 +145,6 @@ resource "azurerm_linux_virtual_machine" "demo_vm" {
     version   = "latest"
   }
 
-  # OS Disk
   os_disk {
     name                 = "ansible-controller-osdisk"
     caching              = "ReadWrite"
