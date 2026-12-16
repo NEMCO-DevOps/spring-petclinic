@@ -14,7 +14,7 @@ variable "location" {
 variable "ssh_key_name" {
   description = "Existing Azure SSH public key name"
   type        = string
-  default     = "mujahed-key"
+  default     = "mujahed"
 }
 
 variable "ssh_key_resource_group" {
